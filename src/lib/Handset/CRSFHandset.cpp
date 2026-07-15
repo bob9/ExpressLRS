@@ -32,6 +32,8 @@ HardwareSerial CRSFHandset::Port = Serial;
 
 static constexpr int HANDSET_TELEMETRY_FIFO_SIZE = 128; // this is the smallest telemetry FIFO size in ETX with CRSF defined
 
+void sendTimeToBackpack(const uint8_t *timeData);
+
 /// Out FIFO to buffer messages///
 static constexpr auto CRSF_SERIAL_OUT_FIFO_SIZE = 256U;
 static FIFO<CRSF_SERIAL_OUT_FIFO_SIZE> SerialOutFIFO;
@@ -348,6 +350,13 @@ bool CRSFHandset::processInternalCrsfPackage(uint8_t *package)
         }
         else
         {
+            if (packetType == CRSF_FRAMETYPE_PARAMETER_WRITE && header->payload[0] == 0x3C
+                && header->frame_size >= 11) // type + dest + orig + fieldId + 6 time bytes + crc
+            {
+                // special case for elrs Lua time sync, payload is {year-1900, month 0-11, day, hour, minute, second}
+                sendTimeToBackpack(&header->payload[1]);
+                return true;
+            }
             if (RecvParameterUpdate) RecvParameterUpdate(packetType, header->payload[0], header->payload[1]);
         }
 

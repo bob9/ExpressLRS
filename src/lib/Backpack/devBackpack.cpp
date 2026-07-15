@@ -217,6 +217,25 @@ void BackpackBinding()
     MSP::sendPacket(&packet, TxBackpack); // send to tx-backpack as MSP
 }
 
+void sendTimeToBackpack(const uint8_t *timeData)
+{
+    if (config.GetBackpackDisable())
+    {
+        return;
+    }
+
+    mspPacket_t packet;
+    packet.reset();
+    packet.makeCommand();
+    packet.function = MSP_ELRS_BACKPACK_SET_RTC;
+    for (uint8_t i = 0; i < 6; ++i)
+    {
+        packet.addByte(timeData[i]);
+    }
+
+    MSP::sendPacket(&packet, TxBackpack); // send to tx-backpack as MSP
+}
+
 uint8_t GetDvrDelaySeconds(uint8_t index)
 {
     constexpr uint8_t delays[] = {0, 5, 15, 30, 45, 60, 120};
