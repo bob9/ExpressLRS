@@ -242,9 +242,91 @@ uint8_t GetDvrDelaySeconds(uint8_t index)
     return delays[index >= sizeof(delays) ? 0 : index];
 }
 
+// DOOM controller for the HDZero goggle DOOM port: while the enable AUX is
+// high, sticks and switches are encoded as a button mask and tunnelled to
+// the goggles as MSP_ELRS_SET_OSD subcommand 0xD0 (which the stock VRx
+// backpack forwards verbatim). Set to 0 to compile the feature out.
+#define DOOM_INPUT_ENABLE_AUX 10
+
+#if defined(USE_TX_BACKPACK) && DOOM_INPUT_ENABLE_AUX > 0
+static void DoomMaskToMSPOut(uint16_t mask)
+{
+    mspPacket_t packet;
+    packet.reset();
+    packet.makeCommand();
+    packet.function = MSP_ELRS_SET_OSD;
+    packet.addByte(0xD0);
+    packet.addByte(mask & 0xFF);
+    packet.addByte(mask >> 8);
+
+    MSP::sendPacket(&packet, TxBackpack); // send to tx-backpack as MSP
+}
+
+static void DoomInputToMSPOut()
+{
+    static uint16_t lastMask = 0;
+    static bool lastEnabled = false;
+    static uint32_t lastSendMs = 0;
+
+    const bool enabled = CRSF_to_BIT(ChannelData[DOOM_INPUT_ENABLE_AUX + 3]);
+    if (!enabled)
+    {
+        if (lastEnabled)
+        {
+            // leaving doom mode: release everything
+            lastEnabled = false;
+            lastMask = 0;
+            DoomMaskToMSPOut(0);
+        }
+        return;
+    }
+    lastEnabled = true;
+
+    // ~25% stick deflection
+    constexpr uint16_t HI = CRSF_CHANNEL_VALUE_MID + 410;
+    constexpr uint16_t LO = CRSF_CHANNEL_VALUE_MID - 410;
+
+    uint16_t mask = 0;
+    if (ChannelData[1] > HI) // elevator
+        mask |= 0x0001;      // forward
+    else if (ChannelData[1] < LO)
+        mask |= 0x0002;      // back
+    if (ChannelData[0] < LO) // aileron
+        mask |= 0x0004;      // turn left
+    else if (ChannelData[0] > HI)
+        mask |= 0x0008;      // turn right
+    if (CRSF_to_BIT(ChannelData[5])) // AUX2
+        mask |= 0x0010;              // fire
+    if (CRSF_to_BIT(ChannelData[6])) // AUX3
+        mask |= 0x0020;              // use / open doors
+    if (CRSF_to_BIT(ChannelData[7])) // AUX4
+        mask |= 0x0040;              // Enter (Doom menus)
+    if (CRSF_to_BIT(ChannelData[8])) // AUX5
+        mask |= 0x0080;              // Escape
+    if (ChannelData[3] < LO) // rudder
+        mask |= 0x0100;      // strafe left
+    else if (ChannelData[3] > HI)
+        mask |= 0x0200;      // strafe right
+
+    // send changes rate-limited to 50Hz, held masks re-sent at 4Hz
+    const uint32_t now = millis();
+    if (mask == lastMask && now - lastSendMs < 250)
+        return;
+    if (mask != lastMask && now - lastSendMs < 20)
+        return;
+
+    lastMask = mask;
+    lastSendMs = now;
+    DoomMaskToMSPOut(mask);
+}
+#endif // USE_TX_BACKPACK && DOOM_INPUT_ENABLE_AUX
+
 static void AuxStateToMSPOut()
 {
 #if defined(USE_TX_BACKPACK)
+#if DOOM_INPUT_ENABLE_AUX > 0
+    DoomInputToMSPOut();
+#endif
     if (config.GetDvrAux() == 0)
     {
         // DVR AUX control is off

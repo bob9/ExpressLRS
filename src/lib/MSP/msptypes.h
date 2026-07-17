@@ -60,3 +60,7 @@
 #define MSP_ELRS_BACKPACK_SET_RTC               0x030E
 // incoming
 #define MSP_ELRS_BACKPACK_SET_PTR               0x0383
+
+// MSP DisplayPort OSD passthrough: the VRx backpack forwards this verbatim
+// to the goggles, so it doubles as a tunnel for custom goggle features
+#define MSP_ELRS_SET_OSD                        0x00B6
