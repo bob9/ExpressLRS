@@ -253,7 +253,18 @@ uint8_t GetDvrDelaySeconds(uint8_t index)
 #define DOOM_WEAPON_AUX 7
 
 #if defined(USE_TX_BACKPACK) && DOOM_INPUT_ENABLE_AUX > 0
-static void DoomMaskToMSPOut(uint16_t mask)
+static int8_t DoomAxis(unsigned ch)
+{
+    int v = ((int)ChannelData[ch] - CRSF_CHANNEL_VALUE_MID) * 127 /
+            ((CRSF_CHANNEL_VALUE_MAX - CRSF_CHANNEL_VALUE_MIN) / 2);
+    if (v > 127)
+        v = 127;
+    if (v < -127)
+        v = -127;
+    return (int8_t)v;
+}
+
+static void DoomMaskToMSPOut(uint16_t mask, int8_t turn, int8_t pitchv)
 {
     mspPacket_t packet;
     packet.reset();
@@ -262,6 +273,8 @@ static void DoomMaskToMSPOut(uint16_t mask)
     packet.addByte(0xD0);
     packet.addByte(mask & 0xFF);
     packet.addByte(mask >> 8);
+    packet.addByte((uint8_t)turn);   // analog turn (aileron)
+    packet.addByte((uint8_t)pitchv); // analog look (elevator), positional
 
     MSP::sendPacket(&packet, TxBackpack); // send to tx-backpack as MSP
 }
@@ -269,6 +282,7 @@ static void DoomMaskToMSPOut(uint16_t mask)
 static void DoomInputToMSPOut()
 {
     static uint16_t lastMask = 0;
+    static int8_t lastTurn = 0, lastPitch = 0;
     static bool lastEnabled = false;
     static uint32_t lastSendMs = 0;
 
@@ -280,7 +294,8 @@ static void DoomInputToMSPOut()
             // leaving doom mode: release everything
             lastEnabled = false;
             lastMask = 0;
-            DoomMaskToMSPOut(0);
+            lastTurn = lastPitch = 0;
+            DoomMaskToMSPOut(0, 0, 0);
         }
         return;
     }
@@ -332,16 +347,23 @@ static void DoomInputToMSPOut()
     mask |= (uint16_t)slot << 11;
 #endif
 
-    // send changes rate-limited to 50Hz, held masks re-sent at 4Hz
+    const int8_t turn = DoomAxis(0);  // aileron: proportional turn
+    const int8_t pitchv = DoomAxis(1); // elevator: positional look
+
+    // send changes rate-limited to 50Hz, steady state re-sent at 4Hz
     const uint32_t now = millis();
-    if (mask == lastMask && now - lastSendMs < 250)
+    const bool changed = mask != lastMask ||
+                         abs(turn - lastTurn) > 2 || abs(pitchv - lastPitch) > 2;
+    if (!changed && now - lastSendMs < 250)
         return;
-    if (mask != lastMask && now - lastSendMs < 20)
+    if (changed && now - lastSendMs < 20)
         return;
 
     lastMask = mask;
+    lastTurn = turn;
+    lastPitch = pitchv;
     lastSendMs = now;
-    DoomMaskToMSPOut(mask);
+    DoomMaskToMSPOut(mask, turn, pitchv);
 }
 #endif // USE_TX_BACKPACK && DOOM_INPUT_ENABLE_AUX
 
