@@ -303,6 +303,8 @@ static void DoomInputToMSPOut()
         mask |= 0x0040;              // Enter (Doom menus)
     if (CRSF_to_BIT(ChannelData[8])) // AUX5
         mask |= 0x0080;              // Escape
+    if (CRSF_to_BIT(ChannelData[9])) // AUX6
+        mask |= 0x0400;              // Y (confirm quit and other y/n prompts)
     if (ChannelData[3] < LO) // rudder
         mask |= 0x0100;      // strafe left
     else if (ChannelData[3] > HI)
