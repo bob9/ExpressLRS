@@ -247,6 +247,10 @@ uint8_t GetDvrDelaySeconds(uint8_t index)
 // the goggles as MSP_ELRS_SET_OSD subcommand 0xD0 (which the stock VRx
 // backpack forwards verbatim). Set to 0 to compile the feature out.
 #define DOOM_INPUT_ENABLE_AUX 10
+// Weapon selector: this AUX carries a multi-position switch (e.g. the
+// RadioMaster 6-position button); its position is quantized into a 3-bit
+// weapon-slot field in mask bits 11-13. Set to 0 to disable.
+#define DOOM_WEAPON_AUX 7
 
 #if defined(USE_TX_BACKPACK) && DOOM_INPUT_ENABLE_AUX > 0
 static void DoomMaskToMSPOut(uint16_t mask)
@@ -309,6 +313,18 @@ static void DoomInputToMSPOut()
         mask |= 0x0100;      // strafe left
     else if (ChannelData[3] > HI)
         mask |= 0x0200;      // strafe right
+
+#if DOOM_WEAPON_AUX > 0
+    // quantize the weapon switch into slots 1..6 (bits 11-13)
+    int wv = ChannelData[DOOM_WEAPON_AUX + 3];
+    int slot = 1 + ((wv - CRSF_CHANNEL_VALUE_MIN) * 6) /
+                       (CRSF_CHANNEL_VALUE_MAX - CRSF_CHANNEL_VALUE_MIN + 1);
+    if (slot < 1)
+        slot = 1;
+    if (slot > 6)
+        slot = 6;
+    mask |= (uint16_t)slot << 11;
+#endif
 
     // send changes rate-limited to 50Hz, held masks re-sent at 4Hz
     const uint32_t now = millis();
