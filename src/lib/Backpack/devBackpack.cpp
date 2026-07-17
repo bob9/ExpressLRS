@@ -290,15 +290,21 @@ static void DoomInputToMSPOut()
     constexpr uint16_t HI = CRSF_CHANNEL_VALUE_MID + 410;
     constexpr uint16_t LO = CRSF_CHANNEL_VALUE_MID - 410;
 
+    // Mode 2 FPV-style: right stick turns and looks, left stick strafes,
+    // throttle is a walk-speed lever (up = forward, down = back, mid = stop)
     uint16_t mask = 0;
-    if (ChannelData[1] > HI) // elevator
+    if (ChannelData[2] > HI) // throttle
         mask |= 0x0001;      // forward
-    else if (ChannelData[1] < LO)
+    else if (ChannelData[2] < LO)
         mask |= 0x0002;      // back
     if (ChannelData[0] < LO) // aileron
         mask |= 0x0004;      // turn left
     else if (ChannelData[0] > HI)
         mask |= 0x0008;      // turn right
+    if (ChannelData[1] > HI) // elevator
+        mask |= 0x4000;      // look up (QUAKE/MINECRAFT)
+    else if (ChannelData[1] < LO)
+        mask |= 0x8000;      // look down
     if (CRSF_to_BIT(ChannelData[5])) // AUX2
         mask |= 0x0010;              // fire
     if (CRSF_to_BIT(ChannelData[6])) // AUX3
